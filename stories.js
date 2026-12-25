@@ -1,0 +1,439 @@
+/* Stories Version 8: logic only (photos + newspaper-style share). Content lives in data.js.
+   Stories data stays separate: ald-stories-* keys only, except the shared
+   theme key, entry choice, and the existing notification system. */
+(function(){
+"use strict";
+var items=(window.ALD_STORIES||[]).slice();
+var grid=document.getElementById('grid'),q=document.getElementById('q'),
+    sortSel=document.getElementById('sort'),countEl=document.getElementById('count'),
+    loadBtn=document.getElementById('load-more');
+var state={f:'all',era:null,sort:'featured',shown:12};
+var currentList=[],currentIdx=-1,currentSlug=null;
+
+function $(id){return document.getElementById(id);}
+function minutes(it){var w=(it.body+' '+it.summary).split(/\s+/).length;return Math.max(1,Math.round(w/180));}
+function savedSet(){try{return new Set(JSON.parse(localStorage.getItem('ald-stories-saved')||'[]'));}catch(e){return new Set();}}
+function setSaved(s){try{localStorage.setItem('ald-stories-saved',JSON.stringify(Array.from(s)));}catch(e){}}
+function shareUrl(it){return 'https://americalifedaily.online/stories/'+encodeURIComponent(it.slug)+'.html';}
+function share(it){
+  var data={title:it.title+' — America Life Daily Stories',text:it.summary,url:shareUrl(it)};
+  if(navigator.share){navigator.share(data).catch(function(){});}
+  else if(navigator.clipboard){navigator.clipboard.writeText(data.url).then(function(){toast('Link copied — share it anywhere.');}).catch(function(){});}
+}
+var toastT=null;
+function toast(msg){
+  var old=$('ald-stories-toast');if(old)old.remove();
+  var t=document.createElement('div');t.id='ald-stories-toast';t.textContent=msg;
+  t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:1002;background:linear-gradient(135deg,#14213d,#1d3260);color:#fff;padding:11px 16px;border:1.5px solid #f2c14e;border-radius:16px;font:600 13.5px/1.4 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.4);max-width:min(340px,92vw);text-align:center';
+  document.body.appendChild(t);
+  clearTimeout(toastT);toastT=setTimeout(function(){t.remove();},3200);
+  notifyRendered();
+}
+
+/* Render hook for the separate Stories language module
+   (ald-stories-translate.js). No language logic/data lives here. */
+function notifyRendered(){try{document.dispatchEvent(new CustomEvent('ald-stories-rendered'));}catch(e){}}
+/* ---------- Photos (Version 8, like the newspaper) ----------
+   Every story photo: same uniform 16:9 box, object-fit cover.
+   Reader: tap photo enlarges, scrolling shrinks it back, no cross. */
+function photoFigure(src,alt,caption,credit,reader){
+  var fig=document.createElement('figure');fig.className='ph';
+  var img=document.createElement('img');
+  img.src='/stories/'+src;img.alt=alt||'';img.width=800;img.height=450;
+  img.loading='lazy';img.decoding='async';
+  fig.appendChild(img);
+  if(caption||credit){
+    var cap=document.createElement('figcaption');
+    if(caption){var c=document.createElement('span');c.textContent=caption;cap.appendChild(c);}
+    if(credit){var cr=document.createElement('small');cr.className='notranslate';cr.setAttribute('translate','no');
+      cr.textContent='📷 '+credit;cap.appendChild(cr);}
+    fig.appendChild(cap);
+  }
+  if(reader){
+    img.title='Tap to enlarge';
+    fig.addEventListener('click',function(){fig.classList.toggle('big');});
+  }
+  return fig;
+}
+function mainPhoto(it,reader){return it.image?photoFigure(it.image,it.imageAlt,it.imageCaption,it.imageCredit,reader):null;}
+
+/* ---------- Share bar: exactly as the newspaper ----------
+   Small round logo-only buttons: Share, WhatsApp, Facebook, X,
+   Telegram, Save, Copy. Shares the per-story page so the photo
+   shows in the shared post (og:image). */
+var SHARE_ICONS={
+ main:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2M8.6 13.4l6.8 4.2"/></svg>',
+ wa:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 14.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.25-.46-2.39-1.47-.88-.79-1.47-1.76-1.64-2.06-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.5 0 1.47 1.07 2.9 1.22 3.1.15.2 2.11 3.22 5.1 4.51.71.31 1.27.49 1.7.63.72.23 1.37.2 1.88.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.29.17-1.42-.07-.13-.27-.2-.57-.35M12.04 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 1 1 8.38 4.63m0-21.79C5.5.0.16 5.34.16 11.9c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.9 11.9 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.48-8.41A11.82 11.82 0 0 0 12.04 0"/></svg>',
+ fb:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.09 24 18.1 24 12.07"/></svg>',
+ x:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.8-7.58-6.64 7.58H.47l8.6-9.83L0 1.15h7.59l5.24 6.93zm-1.29 19.5h2.04L6.49 3.24H4.3z"/></svg>',
+ tg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.94 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m4.9 6.93-1.64 7.72c-.12.55-.46.68-.93.42l-2.57-1.89-1.24 1.19c-.14.14-.25.25-.52.25l.19-2.66 4.84-4.37c.21-.19-.05-.29-.33-.1l-5.98 3.76-2.58-.8c-.56-.18-.57-.56.12-.83l10.07-3.88c.47-.17.87.1.72.83"/></svg>',
+ save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>',
+ copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'};
+function shareBar(it,end){
+  var url=shareUrl(it),text=it.title+' — America Life Daily Stories';
+  var eu=encodeURIComponent(url),et=encodeURIComponent(text);
+  var bar=document.createElement('div');
+  bar.className='ald-share notranslate'+(end?' ald-share-end':'');
+  bar.setAttribute('translate','no');bar.setAttribute('aria-label','Share this story');
+  function btn(cls,icon,label,fn){var b=document.createElement('button');b.type='button';b.className=cls;
+    b.title=label;b.setAttribute('aria-label',label);b.innerHTML=icon;
+    b.addEventListener('click',fn);bar.appendChild(b);return b;}
+  function link(cls,icon,label,href){var a=document.createElement('a');a.className=cls;
+    a.title=label;a.setAttribute('aria-label',label);a.innerHTML=icon;a.href=href;
+    a.target='_blank';a.rel='noopener';bar.appendChild(a);return a;}
+  function copyLink(b){function done(){var old=b.innerHTML;b.textContent='✓';
+      setTimeout(function(){b.innerHTML=old;},2000);toast('Link copied — share it anywhere.');}
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(url).then(done).catch(function(){});
+    else done();}
+  btn('ald-share-main',SHARE_ICONS.main,'Share',function(){
+    if(navigator.share)navigator.share({title:it.title,text:it.summary,url:url}).catch(function(){});
+    else copyLink(this);});
+  link('ald-share-wa',SHARE_ICONS.wa,'WhatsApp','https://wa.me/?text='+encodeURIComponent(text+' '+url));
+  link('ald-share-fb',SHARE_ICONS.fb,'Facebook','https://www.facebook.com/sharer/sharer.php?u='+eu);
+  link('ald-share-x',SHARE_ICONS.x,'X','https://twitter.com/intent/tweet?text='+et+'&url='+eu);
+  link('ald-share-tg',SHARE_ICONS.tg,'Telegram','https://t.me/share/url?url='+eu+'&text='+et);
+  var sv=btn('ald-save-btn'+(savedSet().has(it.slug)?' saved':''),SHARE_ICONS.save,
+    savedSet().has(it.slug)?'Saved':'Save',function(){toggleSave(it.slug);});
+  sv.dataset.saveSlug=it.slug;
+  btn('ald-share-copy',SHARE_ICONS.copy,'Copy link',function(){copyLink(this);});
+  return bar;
+}
+
+
+/* ---------- Featured: Story of the Day + On This Day ---------- */
+function dayIndex(){var n=new Date();return Math.floor(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())/86400000);}
+function featureCard(el,label,it,note){
+  el.textContent='';
+  var l=document.createElement('div');l.className='flabel';l.textContent=label;
+  var h=document.createElement('h2');h.textContent=it.title;
+  var p=document.createElement('p');p.textContent=(note?note+' · ':'')+it.when+' · '+minutes(it)+' min read — '+it.summary;
+  var b=document.createElement('button');b.type='button';b.className='more';b.textContent='Read story →';
+  b.addEventListener('click',function(){openStory(it.slug);});
+  var ph=mainPhoto(it,false);
+  if(ph){ph.addEventListener('click',function(){openStory(it.slug);});el.append(ph,l,h,p,b);}
+  else el.append(l,h,p,b);
+}
+function renderFeatured(){
+  if(!items.length)return;
+  var di=dayIndex();
+  featureCard($('story-of-day'),'⭐ Story of the Day',items[di%items.length]);
+  var now=new Date(),md=(now.getMonth()+1)+'-'+now.getDate();
+  var match=items.filter(function(it){return it.md===md;})[0];
+  if(match)featureCard($('on-this-day'),'🕰️ On This Day in History',match);
+  else{
+    var hist=items.filter(function(it){return it.type==='history';});
+    featureCard($('on-this-day'),'🕰️ Featured from History',hist[di%hist.length],'No dated event for today in our library yet');
+  }
+  notifyRendered();
+}
+
+/* ---------- Filtering / sorting / cards ---------- */
+function eraMatch(it){
+  if(!state.era)return true;
+  if(state.era==='tales')return it.type==='story';
+  if(it.type!=='history')return false;
+  var y=it.year;
+  if(state.era==='ancient')return y<500;
+  if(state.era==='middle')return y>=500&&y<=1499;
+  if(state.era==='early')return y>=1500&&y<=1799;
+  if(state.era==='1800s')return y>=1800&&y<=1899;
+  if(state.era==='1900s')return y>=1900;
+  return true;
+}
+function filtered(){
+  var term=(q.value||'').trim().toLowerCase(),saved=savedSet();
+  var list=items.filter(function(it){
+    if(state.f==='story'&&it.type!=='story')return false;
+    if(state.f==='history'&&it.type!=='history')return false;
+    if(state.f==='saved'&&!saved.has(it.slug))return false;
+    if(['Kindness','Courage & Heroes','Inventions & Discovery','Great Lives','World Events'].indexOf(state.f)>=0&&it.category!==state.f)return false;
+    if(!eraMatch(it))return false;
+    if(term&&(it.title+' '+it.summary+' '+it.when+' '+it.category).toLowerCase().indexOf(term)<0)return false;
+    return true;
+  });
+  if(state.sort==='oldest')list.sort(function(a,b){return a.year-b.year;});
+  else if(state.sort==='newest')list.sort(function(a,b){return b.year-a.year;});
+  else if(state.sort==='az')list.sort(function(a,b){return a.title.localeCompare(b.title);});
+  return list;
+}
+function card(it){
+  var saved=savedSet().has(it.slug);
+  var c=document.createElement('article');c.className='card'+(it.type==='history'?' history':'');
+  var tag=document.createElement('span');tag.className='tag';
+  tag.textContent=(it.type==='history'?'🏛️ World History':'📖 Story')+' · '+it.category;
+  var when=document.createElement('div');when.className='when';when.textContent=it.when;
+  var h=document.createElement('h2');h.textContent=it.title;
+  var p=document.createElement('p');p.textContent=it.summary;
+  var meta=document.createElement('div');meta.className='meta';meta.textContent='⏱ '+minutes(it)+' min read';
+  var act=document.createElement('div');act.className='card-actions';
+  var read=document.createElement('button');read.type='button';read.className='more';read.textContent='Read story →';
+  read.addEventListener('click',function(){openStory(it.slug);});
+  var sv=document.createElement('button');sv.type='button';sv.className='iconbtn'+(saved?' saved':'');
+  sv.textContent=saved?'🔖 Saved':'🔖 Save';sv.setAttribute('aria-pressed',saved?'true':'false');
+  sv.setAttribute('aria-label',(saved?'Remove from saved: ':'Save story: ')+it.title);
+  sv.addEventListener('click',function(){toggleSave(it.slug);});
+  act.append(read,sv);
+  var ph=mainPhoto(it,false);
+  if(ph)ph.addEventListener('click',function(){openStory(it.slug);});
+  c.append(ph||document.createTextNode(''),tag,when,h,p,meta,act,shareBar(it,false));
+  return c;
+}
+function render(){
+  currentList=filtered();
+  grid.textContent='';
+  var slice=currentList.slice(0,state.shown);
+  slice.forEach(function(it){grid.appendChild(card(it));});
+  if(!currentList.length){
+    var e=document.createElement('div');e.className='empty';
+    e.textContent=state.f==='saved'?'No saved stories yet. Tap 🔖 Save on any story and it will wait for you here.':'No stories found. Try another word.';
+    grid.appendChild(e);
+  }
+  countEl.textContent=currentList.length?('Showing '+slice.length+' of '+currentList.length+' '+(currentList.length===1?'story':'stories')):'';
+  loadBtn.hidden=currentList.length<=state.shown;
+  notifyRendered();
+}
+function resetShown(){state.shown=12;render();}
+function toggleSave(slug){
+  var s=savedSet();
+  if(s.has(slug))s.delete(slug);else s.add(slug);
+  setSaved(s);render();syncReaderSave();
+}
+loadBtn.addEventListener('click',function(){state.shown+=12;render();});
+q.addEventListener('input',resetShown);
+sortSel.addEventListener('change',function(){state.sort=sortSel.value;resetShown();});
+document.querySelectorAll('.chip').forEach(function(ch){
+  ch.addEventListener('click',function(){setFilter(ch.dataset.f);});
+});
+function setFilter(f){
+  state.f=f;
+  document.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x.dataset.f===f);});
+  resetShown();
+}
+document.querySelectorAll('.era').forEach(function(b){
+  b.addEventListener('click',function(){
+    state.era=state.era===b.dataset.era?null:b.dataset.era;
+    document.querySelectorAll('.era').forEach(function(x){x.classList.toggle('on',x.dataset.era===state.era);});
+    resetShown();
+    grid.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+});
+
+/* ---------- Top bar: search focus, saved, categories ---------- */
+$('top-search').addEventListener('click',function(){q.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(function(){q.focus();},350);});
+$('top-saved').addEventListener('click',function(){setFilter('saved');grid.scrollIntoView({behavior:'smooth'});});
+var catBtn=$('cat-btn'),catPanel=$('cat-panel');
+catBtn.addEventListener('click',function(e){e.stopPropagation();catPanel.hidden=!catPanel.hidden;catBtn.setAttribute('aria-expanded',String(!catPanel.hidden));});
+document.addEventListener('click',function(e){if(!catPanel.hidden&&!catPanel.contains(e.target)){catPanel.hidden=true;catBtn.setAttribute('aria-expanded','false');}});
+catPanel.querySelectorAll('[data-cat]').forEach(function(b){
+  b.addEventListener('click',function(){catPanel.hidden=true;setFilter(b.dataset.cat);grid.scrollIntoView({behavior:'smooth'});});
+});
+
+/* ---------- Reader ---------- */
+var dlg=$('reader'),fontSize=17;
+dlg.addEventListener('scroll',function(){
+  dlg.querySelectorAll('.ph.big').forEach(function(f){f.classList.remove('big');});
+},{passive:true});
+try{fontSize=Math.min(24,Math.max(14,parseInt(localStorage.getItem('ald-stories-font')||'17',10)||17));}catch(e){}
+function applyFont(){dlg.style.setProperty('--rfs',fontSize+'px');try{localStorage.setItem('ald-stories-font',String(fontSize));}catch(e){}}
+function stopSpeech(){try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}$('r-listen').textContent='🔊 Listen';}
+function bySlug(slug){return items.filter(function(it){return it.slug===slug;})[0];}
+function openStory(slug,push){
+  var it=bySlug(slug);if(!it)return;
+  currentSlug=slug;
+  currentIdx=currentList.findIndex(function(x){return x.slug===slug;});
+  if(currentIdx<0){currentList=items.slice();currentIdx=currentList.findIndex(function(x){return x.slug===slug;});}
+  stopSpeech();
+  $('r-when').textContent=(it.type==='history'?'🏛️ World History · ':'📖 Story · ')+it.category+' · '+it.when;
+  $('r-title').textContent=it.title;
+  $('r-meta').textContent='⏱ '+minutes(it)+' min read';
+  var body=$('r-body');body.textContent='';
+  var mph=mainPhoto(it,true);if(mph)body.appendChild(mph);
+  var extras=it.extraImages||[];
+  it.body.split(/\n\n+/).forEach(function(par,i){
+    var p=document.createElement('p');p.textContent=par;body.appendChild(p);
+    extras.filter(function(e){return (e.after||1)===i+1;}).forEach(function(e){
+      body.appendChild(photoFigure(e.image,e.alt,e.caption,e.credit,true));});
+  });
+  extras.filter(function(e){return (e.after||1)>it.body.split(/\n\n+/).length;}).forEach(function(e){
+    body.appendChild(photoFigure(e.image,e.alt,e.caption,e.credit,true));});
+  body.appendChild(shareBar(it,true));
+  applyFont();syncReaderSave();
+  $('r-prev').disabled=currentIdx<=0;
+  $('r-next').disabled=currentIdx>=currentList.length-1;
+  var rel=$('r-related');rel.textContent='';
+  items.filter(function(x){return x.slug!==slug&&(x.category===it.category||x.type===it.type);})
+    .slice(0,3).forEach(function(x){
+      var b=document.createElement('button');b.type='button';
+      var bb=document.createElement('b');bb.textContent=x.title;
+      var sm=document.createElement('small');sm.textContent=x.when+' · '+x.category+' · '+minutes(x)+' min';
+      var th=mainPhoto(x,false);if(th)th.className='ph ph-thumb';
+      b.append(th||document.createTextNode(''),bb,sm);
+      b.addEventListener('click',function(){openStory(x.slug);dlg.scrollTop=0;});
+      rel.appendChild(b);
+    });
+  if(push!==false){try{history.pushState({story:slug},'','/stories/?story='+encodeURIComponent(slug));}catch(e){}}
+  if(!dlg.open&&dlg.showModal)dlg.showModal();
+  dlg.scrollTop=0;
+  notifyRendered();
+}
+function syncReaderSave(){
+  if(!currentSlug)return;
+  var saved=savedSet().has(currentSlug);
+  $('r-save').textContent=saved?'🔖 Saved':'🔖 Save';
+}
+function closeReader(){
+  stopSpeech();
+  if(dlg.open)dlg.close();
+  currentSlug=null;
+  try{if(new URLSearchParams(location.search).get('story'))history.pushState({},'','/stories/');}catch(e){}
+}
+$('r-close').addEventListener('click',closeReader);
+dlg.addEventListener('cancel',function(){stopSpeech();currentSlug=null;try{history.pushState({},'','/stories/');}catch(e){}});
+dlg.addEventListener('click',function(e){if(e.target===dlg)closeReader();});
+$('r-prev').addEventListener('click',function(){if(currentIdx>0)openStory(currentList[currentIdx-1].slug);});
+$('r-next').addEventListener('click',function(){if(currentIdx<currentList.length-1)openStory(currentList[currentIdx+1].slug);});
+$('r-save').addEventListener('click',function(){if(currentSlug)toggleSave(currentSlug);});
+$('r-share').addEventListener('click',function(){var it=bySlug(currentSlug);if(it)share(it);});
+$('r-font-up').addEventListener('click',function(){fontSize=Math.min(24,fontSize+1);applyFont();});
+$('r-font-down').addEventListener('click',function(){fontSize=Math.max(14,fontSize-1);applyFont();});
+$('r-listen').addEventListener('click',function(){
+  var it=bySlug(currentSlug);if(!it)return;
+  if(!window.speechSynthesis){toast('Listening is not supported in this browser.');return;}
+  if(speechSynthesis.speaking){stopSpeech();return;}
+  var u=new SpeechSynthesisUtterance(it.title+'. '+it.body.replace(/\n+/g,' '));
+  u.lang='en-US';u.rate=0.95;
+  var v=speechSynthesis.getVoices().filter(function(x){return /^en/i.test(x.lang);})[0];
+  if(v)u.voice=v;
+  u.onend=stopSpeech;u.onerror=stopSpeech;
+  $('r-listen').textContent='⏹ Stop';
+  speechSynthesis.speak(u);
+});
+window.addEventListener('popstate',function(){
+  var slug=new URLSearchParams(location.search).get('story');
+  if(slug&&bySlug(slug))openStory(slug,false);
+  else if(dlg.open){stopSpeech();dlg.close();currentSlug=null;}
+});
+
+/* ---------- News reader buttons, same as news website ---------- */
+/* Brightness: shared key ald-theme-pref-v2, system -> dark -> light */
+(function(){
+  var b=$('ald-theme-btn');if(!b)return;
+  var icons={system:'🌓',dark:'🌙',light:'☀️'};
+  function pref(){try{var p=localStorage.getItem('ald-theme-pref-v2');return(p==='dark'||p==='light')?p:'system';}catch(e){return 'system';}}
+  function show(){var p=pref();b.textContent=icons[p];b.title='Theme: '+p;b.setAttribute('aria-label','Theme: '+p+'. Tap to change');}
+  show();
+  var dimT=null;
+  function scheduleDim(){clearTimeout(dimT);dimT=setTimeout(function(){b.classList.add('ald-theme-dim');},3500);}
+  function wake(){b.classList.remove('ald-theme-dim');scheduleDim();}
+  b.addEventListener('click',function(){wake();var order=['system','dark','light'];var next=order[(order.indexOf(pref())+1)%3];if(window.__aldSetTheme)window.__aldSetTheme(next);show();});
+  window.addEventListener('scroll',function(){if(b.classList.contains('ald-theme-dim'))wake();},{passive:true});
+  b.addEventListener('focus',wake);scheduleDim();
+})();
+/* 🌐 language button/panel: owned entirely by the separate Stories
+   language module (ald-stories-translate.js/.css). Do not add language
+   logic or data here. */
+/* Bell: existing notification system, same backend as news */
+(function(){
+  var btn=$('ald-bell');if(!btn)return;
+  var SB='https://rvbtvnmmztkggtbamxsh.supabase.co';
+  var KEY='sb_publishable_ELrqGhWsF-I3SDJLHIw-CQ_RxtVfUAo';
+  var VAPID='BPugidtzfQ1D2v-ShHPUs-fff1uPsgFlQq7rTQdRj5GattOyCmHMTd3zaWHXlKEGjz7HWBvt6aK2G0DAzRyz4pM';
+  function b64u(s){var p='='.repeat((4-s.length%4)%4);var b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));var o=new Uint8Array(b.length);for(var i=0;i<b.length;i++)o[i]=b.charCodeAt(i);return o;}
+  function pageLang(){
+    var c=document.cookie.match(/(?:^|; *)googtrans=\/en\/([^;]+)/);
+    if(c)return decodeURIComponent(c[1]).toLowerCase();
+    return (document.documentElement.lang||'en').toLowerCase();
+  }
+  var MSG={
+    en:{off:'Notifications turned off.',on:'Notifications on — max 1 a day.',allow:'Please tap Allow to turn on notifications.',fail:'Could not turn on notifications.',unsupported:'Notifications are not supported in this browser. Please open in Chrome.'},
+    bn:{off:'Notification বন্ধ হয়েছে।',on:'Notification অন হয়েছে — দিনে সর্বোচ্চ 1টা।',allow:'Allow না দিলে notification অন হবে না।',fail:'Notification অন হয়নি।',unsupported:'এই browser-এ notification চলবে না। Chrome দিয়ে খুলুন।'},
+    ar:{off:'تم إيقاف الإشعارات.',on:'الإشعارات مفعلة — بحد أقصى 1 يوميًا.',allow:'اضغط سماح لتشغيل الإشعارات.',fail:'تعذر تشغيل الإشعارات.',unsupported:'الإشعارات غير مدعومة في هذا المتصفح.'},
+    hi:{off:'सूचनाएँ बंद हो गईं।',on:'सूचनाएँ चालू हैं — दिन में अधिकतम 1।',allow:'सूचनाएँ चालू करने के लिए Allow दबाएँ।',fail:'सूचनाएँ चालू नहीं हुईं।',unsupported:'इस ब्राउज़र में सूचनाएँ समर्थित नहीं हैं।'},
+    ur:{off:'اطلاعات بند ہو گئیں۔',on:'اطلاعات آن ہیں — دن میں زیادہ سے زیادہ 1۔',allow:'اطلاعات آن کرنے کے لیے Allow دبائیں۔',fail:'اطلاعات آن نہیں ہوئیں۔',unsupported:'اس براؤزر میں اطلاعات سپورٹ نہیں ہیں۔'}
+  };
+  function msg(k){var l=pageLang();var d=MSG[l]||MSG[l.split('-')[0]]||MSG.en;return d[k]||MSG.en[k];}
+  function markOn(){btn.textContent='✓';btn.title='Notifications on — tap to turn off';}
+  function markOff(){btn.textContent='🔔';btn.title='Get news notifications';}
+  function regSW(){return navigator.serviceWorker.register('/sw.js').then(function(){return navigator.serviceWorker.ready;});}
+  function save(sub){
+    var j=sub.toJSON();
+    return fetch(SB+'/rest/v1/rpc/ald_push_subscribe',{method:'POST',keepalive:true,
+      headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_lang:pageLang().slice(0,10),p_country:null})});
+  }
+  btn.addEventListener('click',function(){
+    if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)){toast(msg('unsupported'));return;}
+    regSW().then(function(reg){
+      return reg.pushManager.getSubscription().then(function(cur){
+        if(cur){
+          var ep=cur.endpoint;
+          return cur.unsubscribe().then(function(){
+            fetch(SB+'/rest/v1/rpc/ald_push_unsubscribe',{method:'POST',keepalive:true,headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_endpoint:ep})}).catch(function(){});
+            markOff();toast(msg('off'));
+          });
+        }
+        var perm=Notification.permission==='granted'?Promise.resolve('granted'):Notification.requestPermission();
+        return perm.then(function(p){
+          if(p!=='granted'){toast(msg('allow'));return null;}
+          return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+        }).then(function(sub){
+          if(!sub)return;
+          return save(sub).then(function(r){if(r&&r.ok){markOn();toast(msg('on'));}else toast(msg('fail'));});
+        });
+      });
+    }).catch(function(){toast(msg('fail'));});
+  });
+  if('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&Notification.permission==='granted'){
+    regSW().then(function(reg){return reg.pushManager.getSubscription();})
+      .then(function(sub){if(sub)markOn();}).catch(function(){});
+  }
+})();
+/* Scroll button: one dim round button, same place/behaviour as news */
+(function(){
+  var b=document.createElement('button');b.type='button';b.className='ald-scroll-fab notranslate';b.setAttribute('translate','no');
+  document.body.appendChild(b);
+  var idle=null,scrollT=null;
+  function maxY(){return Math.max(1,document.documentElement.scrollHeight-window.innerHeight);}
+  function upd(){var down=((window.scrollY||0)/maxY())<0.5;b.textContent=down?'↓':'↑';b.title=down?'Go to bottom':'Back to top';b.setAttribute('aria-label',b.title);b.dataset.dir=down?'down':'up';}
+  function dim(){clearTimeout(idle);idle=setTimeout(function(){b.classList.remove('ald-scroll-bright');},2500);}
+  upd();dim();
+  window.addEventListener('scroll',function(){upd();b.classList.add('ald-scroll-active');clearTimeout(scrollT);scrollT=setTimeout(function(){b.classList.remove('ald-scroll-active');upd();},900);},{passive:true});
+  window.addEventListener('resize',upd);
+  b.addEventListener('mouseenter',function(){b.classList.add('ald-scroll-bright');dim();});
+  b.addEventListener('focus',function(){b.classList.add('ald-scroll-bright');dim();});
+  b.addEventListener('click',function(){
+    b.classList.add('ald-scroll-bright');dim();
+    var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(dlg.open){dlg.scrollTo({top:b.dataset.dir==='down'?dlg.scrollHeight:0,behavior:reduced?'auto':'smooth'});}
+    else if(b.dataset.dir==='down'){window.scrollTo({top:document.documentElement.scrollHeight,behavior:reduced?'auto':'smooth'});}
+    else{window.scrollTo({top:0,behavior:reduced?'auto':'smooth'});}
+    setTimeout(upd,800);
+  });
+})();
+/* Install side button, same place/style as news; hides once installed */
+(function(){
+  var deferred=null;
+  var b=document.createElement('button');b.type='button';b.id='ald-install-btn';b.textContent='⬇';
+  b.setAttribute('aria-label','Install app');b.title='Install app';b.className='ald-install-hide notranslate';b.setAttribute('translate','no');
+  document.body.appendChild(b);
+  function installed(){
+    return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  }
+  if(installed())return;
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault();deferred=e;b.classList.remove('ald-install-hide');
+  });
+  window.addEventListener('appinstalled',function(){b.classList.add('ald-install-hide');deferred=null;});
+  b.addEventListener('click',function(){
+    if(!deferred)return;
+    deferred.prompt();
+    deferred.userChoice.then(function(){deferred=null;b.classList.add('ald-install-hide');}).catch(function(){});
+  });
+})();
+
+renderFeatured();
+render();
+var startSlug=new URLSearchParams(location.search).get('story');
+if(startSlug&&bySlug(startSlug))openStory(startSlug,false);
+})();
