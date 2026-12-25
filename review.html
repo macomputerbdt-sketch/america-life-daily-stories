@@ -3,10 +3,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Stories Admin — America Life Daily</title>
-<link rel="stylesheet" href="/stories/stories.css?v=9.5">
-<link rel="stylesheet" href="/stories/submit.css?v=9.5">
+<link rel="stylesheet" href="/stories/stories.css?v=9.6">
+<link rel="stylesheet" href="/stories/submit.css?v=9.6">
+<link rel="stylesheet" href="/stories/robot.css?v=9.6">
 <style>
-/* Stories 9.5 Admin: same folder-button style as News Admin, needed folders only */
+/* Stories 9.6 Admin: same folder-button style as News Admin, needed folders only */
 .review-wrap{max-width:820px;margin:0 auto;padding:20px 16px 60px}
 .admin-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   border:2px solid #0a7d2c;border-radius:16px;padding:12px 16px;margin:14px 0;background:rgba(10,125,44,.08)}
@@ -78,6 +79,7 @@
       <button type="button" class="admin-tab admins" data-folder="admins" id="tab-admins">👥 Review Admins<span class="count" id="count-admins">…</span></button>
       <button type="button" class="admin-tab visitors" data-folder="visitors" id="tab-visitors">👁 Visitors<span class="count" id="count-visitors">Today …</span></button>
       <button type="button" class="admin-tab allstories" data-folder="allstories">📖 All Stories<span class="count" id="count-allstories">…</span></button>
+      <button type="button" class="admin-tab" data-folder="robot" id="tab-robot" style="background:linear-gradient(135deg,#071a33,#0066ff);color:#fff;border-color:#0066ff;box-shadow:0 6px 16px rgba(0,102,255,.35)">🤖 Stories Robot</button>
     </div>
     <section class="admin-section" data-section="pending" hidden>
       <button type="button" class="back-folders">← All Admin Folders</button>
@@ -121,9 +123,29 @@
         <div class="visitor-tile yesterday"><span class="vnum" id="all-total">25</span><span class="vlabel">Total on Stories</span></div>
       </div>
       <p><a href="/stories/">Open Stories site →</a></p></section>
+    <section class="admin-section" data-section="robot" hidden>
+      <button type="button" class="back-folders">← All Admin Folders</button>
+      <h2>🤖 Stories Robot (owner only)</h2>
+      <div class="robot-box">
+        <p>Separate Stories robot — not the News robot. Browser-only helper (no server AI):
+           it checks waiting stories, drafts rejection reasons and gives story ideas.
+           It <b>cannot</b> approve, publish, delete, change the site, or see passwords/secrets.</p>
+        <div class="robot-quick">
+          <button type="button" data-robot="check pending">⏳ Check waiting stories</button>
+          <button type="button" data-robot="rejection reasons">✕ Rejection reasons</button>
+          <button type="button" data-robot="story idea">💡 Story idea</button>
+          <button type="button" data-robot="rules">📋 Review rules</button>
+        </div>
+        <div class="robot-chat" id="robot-chat"></div>
+        <form class="robot-row" id="robot-form">
+          <input type="text" id="robot-input" placeholder="Ask the Stories Robot…" autocomplete="off">
+          <button type="submit" class="robot-send">Send</button>
+        </form>
+      </div></section>
   </div>
   <p><a href="/stories/">← Back to Stories</a></p>
 </main>
-<script src="/stories/submit-config.js?v=9.5"></script>
-<script src="/stories/review.js?v=9.5"></script>
+<script src="/stories/submit-config.js?v=9.6"></script>
+<script src="/stories/review.js?v=9.6"></script>
+<script src="/stories/robot.js?v=9.6"></script>
 </body></html>

@@ -1,4 +1,4 @@
-/* Stories Version 9.5 admin (folder buttons like News Admin, needed only): separate Stories Supabase only.
+/* Stories Version 9.6 admin (folder buttons like News Admin, needed only): separate Stories Supabase only.
    Password checked server-side (bcrypt hash), memory-only here.
    First-run claim: if no password is set yet, show the set-password
    form (ald_stories_set_admin); Tanvir claims immediately after setup. */
@@ -107,7 +107,8 @@ function load(){
       $('admin-who').textContent='✓ Logged in as '+(role==='owner'?'Owner':who);
       $('tab-admins').hidden=role!=='owner';
       $('tab-visitors').hidden=role!=='owner';
-      render(r);loadAdmins();loadVisitors();}
+      $('tab-robot').hidden=role!=='owner';
+      window.__aldStoriesPending=r.items||[];render(r);loadAdmins();loadVisitors();if(window.__aldStoriesRobotBind)window.__aldStoriesRobotBind();}
     else $('review-msg').textContent=errText(r,'Wrong name or password.');
   }).catch(function(e){$('review-msg').textContent=(e&&e.message)||'Could not connect.';});
 }
