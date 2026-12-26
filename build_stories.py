@@ -217,7 +217,7 @@ def story_page(shell,it,items):
         "inLanguage":"en","articleSection":it["category"],
         "isPartOf":{"@type":"CollectionPage","name":"Stories — America Life Daily",
                     "url":SITE+"/stories/"},
-        "publisher":{"@type":"Organization","name":"America Life Daily","url":SITE+"/"}}
+        "author":{"@type":"Organization","name":it.get("author") or "America Life Daily Stories"},"publisher":{"@type":"Organization","name":"America Life Daily","url":SITE+"/"}}
     if it.get("md") and it.get("year",0)>0:
         m,d=it["md"].split("-")
         ld["datePublished"]="%04d-%02d-%02d"%(it["year"],int(m),int(d))
@@ -258,7 +258,7 @@ def story_page(shell,it,items):
 <main>
   <article class="storypage">
     <span class="tag">{tag} · {esc(it['category'])}</span>
-    <div class="when">{esc(it['when'])}</div>
+    <div class="when">{esc(it['when'])}{" · by "+esc(it["author"]) if it.get("author") else ""}</div>
     <h1>{esc(it['title'])}</h1>
     <p class="lede">{esc(it['summary'])}</p>
 {main_fig}
