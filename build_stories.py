@@ -20,7 +20,7 @@ BASE = Path.home() / "workspace/america-life-daily"
 STORIES = BASE / "site/stories"
 SITE = "https://americalifedaily.online"
 TODAY = datetime.now(ZoneInfo("Asia/Riyadh")).strftime("%Y-%m-%d")
-VERSION = "9.17"
+VERSION = "9.19"
 
 # Hand-translated overrides for original languages. Full list parsed from
 # stories/ald-stories-translate.js LANGS (single source of truth, no drift).
