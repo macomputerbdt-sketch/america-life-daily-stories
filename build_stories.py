@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stories generator (Version 8 baseline copy in the separate Stories repo; all languages) — separate Stories sitemap + language URLs
+"""Stories generator (Version 9: Submit Story, separate Supabase; all languages) — separate Stories sitemap + language URLs
 + per-story indexable pages.
 
 RERUN STEP (after adding a story to site/stories/data.js):
@@ -20,7 +20,7 @@ BASE = Path.home() / "workspace/america-life-daily"
 STORIES = BASE / "site/stories"
 SITE = "https://americalifedaily.online"
 TODAY = datetime.now(ZoneInfo("Asia/Riyadh")).strftime("%Y-%m-%d")
-VERSION = 8
+VERSION = "9.17"
 
 # Hand-translated overrides for original languages. Full list parsed from
 # stories/ald-stories-translate.js LANGS (single source of truth, no drift).
@@ -133,16 +133,17 @@ def prepare_shell(items):
     """Update main index.html to current Version + hreflang + all-stories list.
     Idempotent. Returns shell text (also the language-page template)."""
     p=STORIES/"index.html"; s=p.read_text(encoding="utf-8")
-    s=re.sub(r"STORIES — VERSION \d+","STORIES — VERSION %d"%VERSION,s)
-    s=re.sub(r"Stories · Version \d+","Stories · Version %d"%VERSION,s)
-    s=re.sub(r'/stories/stories\.css\?v=\d+','/stories/stories.css?v=%d'%VERSION,s)
-    s=re.sub(r'/stories/stories\.js\?v=\d+','/stories/stories.js?v=%d'%VERSION,s)
-    s=re.sub(r'/stories/data\.js\?v=\d+','/stories/data.js?v=%d'%VERSION,s)
-    s=re.sub(r'/stories/ald-stories-translate\.css\?v=\d+','/stories/ald-stories-translate.css?v=%d'%VERSION,s)
-    s=re.sub(r'/stories/ald-stories-translate\.js\?v=\d+','/stories/ald-stories-translate.js?v=%d'%VERSION,s)
+    s=re.sub(r"STORIES — VERSION [\d.]+","STORIES — VERSION %s"%VERSION,s)
+    s=re.sub(r"Stories · Version [\d.]+","Stories · Version %s"%VERSION,s)
+    s=re.sub(r'/stories/stories\.css\?v=[\d.]+','/stories/stories.css?v=%s'%VERSION,s)
+    s=re.sub(r'/stories/stories\.js\?v=[\d.]+','/stories/stories.js?v=%s'%VERSION,s)
+    s=re.sub(r'/stories/data\.js\?v=[\d.]+','/stories/data.js?v=%s'%VERSION,s)
+    s=re.sub(r'/stories/ald-stories-translate\.css\?v=[\d.]+','/stories/ald-stories-translate.css?v=%s'%VERSION,s)
+    s=re.sub(r'/stories/ald-stories-translate\.js\?v=[\d.]+','/stories/ald-stories-translate.js?v=%s'%VERSION,s)
     # hreflang + sitemap link: replace previous block or insert before </head>
     s=re.sub(r'(<link rel="alternate" hreflang=.*?\n)+<link rel="sitemap"[^>]*>\n?','',s,flags=re.S)
     s=s.replace("</head>",hreflang_block()+"\n</head>",1)
+    s=re.sub(r"\?v=9\.16","?v=%s"%VERSION,s)
     section=all_stories_section(items)
     if "<!--ALD-ALL-STORIES-START-->" in s:
         s=re.sub(r"<!--ALD-ALL-STORIES-START-->.*?<!--ALD-ALL-STORIES-END-->",
@@ -284,11 +285,23 @@ def story_page(shell,it,items):
   <p>America Life Daily — Stories · Version {VERSION}</p>
 </footer>
 <script>
-document.querySelectorAll('.storypage .ph').forEach(function(f){{
-  f.addEventListener('click',function(){{f.classList.toggle('big');}});}});
-addEventListener('scroll',function(){{
-  document.querySelectorAll('.storypage .ph.big').forEach(function(f){{f.classList.remove('big');}});
-}},{{passive:true}});
+(function(){{var box=document.createElement('div');box.className='ald-stories-lightbox';
+box.setAttribute('role','dialog');box.setAttribute('aria-label','Enlarged photo. Tap or scroll to close.');
+box.innerHTML='<img alt=""><figcaption></figcaption>';document.body.appendChild(box);
+var at=0;function close(){{box.classList.remove('open');}}
+box.addEventListener('click',function(){{if(Date.now()-at>250)close();}});
+document.querySelectorAll('.storypage .ph img').forEach(function(img){{
+  img.title='Tap to enlarge';
+  img.addEventListener('click',function(){{var big=box.querySelector('img');
+    big.src=img.currentSrc||img.src;big.alt=img.alt||'';
+    var cap=img.closest('.ph').querySelector('figcaption');
+    box.querySelector('figcaption').textContent=cap?cap.textContent.trim():(img.alt||'');
+    at=Date.now();box.classList.add('open');}});}});
+addEventListener('scroll',close,{{passive:true}});
+addEventListener('wheel',function(e){{if(e.deltaY>0)close();}},{{passive:true}});
+addEventListener('touchmove',close,{{passive:true}});
+addEventListener('keydown',function(e){{if(e.key==='Escape')close();}});
+}})();
 </script>
 </body></html>
 """
@@ -299,6 +312,7 @@ def sitemap(items):
     urls=[(SITE+"/stories/","daily","1.0")]
     urls+=[("%s/stories/%s/"%(SITE,seg),"daily","0.9") for _,seg,*_ in LANGS]
     urls+=[("%s/stories/%s.html"%(SITE,it["slug"]),"monthly","0.8") for it in items]
+    urls+=[(SITE+"/stories/"+p,"monthly","0.5") for p in ("privacy.html","contact.html","support.html")]
     body="\n".join(
       "  <url><loc>%s</loc><lastmod>%s</lastmod><changefreq>%s</changefreq>"
       "<priority>%s</priority></url>"%(u,TODAY,cf,pr) for u,cf,pr in urls)
