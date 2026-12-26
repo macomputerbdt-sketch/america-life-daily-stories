@@ -251,3 +251,21 @@ font[style*="background-color"]{background:none!important;box-shadow:none!import
   .feature .ph img{height:185px;max-height:185px}
   #r-body .ph img,.storypage .ph img{max-height:210px}
 }
+
+/* Version 9.23b: hero box compact beautiful (Tanvir: why so big) —
+   stories visible quickly, historical look kept. */
+.hero{margin-top:14px;padding:18px 18px 14px;border-radius:20px}
+.hero h1{font-size:clamp(26px,5.5vw,40px);margin:4px 0}
+.hero p{font-size:15.5px;line-height:1.55;margin:6px auto}
+.hero .kicker{margin:4px 0;font-size:13px}
+.hero .ornament{margin:8px 0 2px}
+.timeline{margin:10px auto 0;padding-top:12px}
+.timeline:before{top:18px}
+.era:before{width:10px;height:10px;margin-bottom:5px}
+.era b{font-size:14px}
+@media(max-width:640px){
+  .hero{margin-top:10px;padding:14px 14px 12px}
+  .hero h1{font-size:27px}
+  .hero p{font-size:14.5px}
+  .timeline{margin-top:8px;padding-top:10px}
+}
